@@ -1,0 +1,8 @@
+services:
+  solr:
+    image: solr:9
+    ports: ["8983:8983"]
+    volumes: ["solr_data:/var/solr"]
+    command: solr-precreate tenis   # tworzy rdzeń (kolekcję) "tenis"
+volumes:
+  solr_data:

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asocjacje słów – Tenis, Polsat Sport</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--edge:#9aa0a6;--node:#2b6cb0;--hi:#e53e3e;--card:#f4f5f7}
+@media (prefers-color-scheme:dark){:root{--bg:#16181c;--fg:#e8e8ea;--mut:#9a9aa0;--edge:#5b6068;--node:#63a4ff;--hi:#ff7b72;--card:#22252b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;background:var(--card)}
+h1{font-size:16px;margin:0}input[type=text]{padding:5px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--bg);color:var(--fg)}
+main{flex:1;display:flex;min-height:0}svg{flex:1;min-width:0}
+aside{width:300px;overflow:auto;padding:8px 12px;background:var(--card);font-size:12px}
+table{width:100%;border-collapse:collapse}td,th{padding:3px 4px;text-align:left}tr.r{cursor:pointer}tr.r:hover{background:var(--bg)}
+.mut{color:var(--mut)}text{fill:var(--fg);pointer-events:none;font-size:11px}
+@media(max-width:700px){aside{display:none}}
+</style></head><body>
+<header><h1>Asocjacje słów – Tenis (polsatsport.pl)</h1>
+<label>Szukaj: <input id="q" type="text" placeholder="np. Świątek"></label>
+<label>Min. NPMI: <input id="th" type="range" min="0" max="1" step="0.05" value="0.2"> <span id="thv">0.20</span></label>
+<span class="mut" id="info"></span></header>
+<main><svg id="g"></svg><aside><b>Najsilniejsze pary</b><table id="tb"></table></aside></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+const DATA=__DATA__;
+const svg=d3.select("#g"),tb=d3.select("#tb");let sim,sel=null;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
+function draw(){
+  svg.selectAll("*").remove();
+  const th=+document.getElementById("th").value;
+  const edges=DATA.edges.filter(e=>e.npmi>=th).map(e=>({...e}));
+  const ids=new Set(edges.flatMap(e=>[e.source,e.target]));
+  const nodes=DATA.nodes.filter(n=>ids.has(n.id)).map(n=>({...n}));
+  document.getElementById("info").textContent=`dokumentów: ${DATA.n_docs} · słów: ${nodes.length} · par: ${edges.length}`;
+  const W=svg.node().clientWidth,H=svg.node().clientHeight;
+  const r=d3.scaleSqrt().domain([1,d3.max(nodes,d=>d.df)||1]).range([4,20]);
+  const w=d3.scaleLinear().domain([0,1]).range([.5,5]);
+  const link=svg.append("g").attr("stroke",css("--edge")).attr("stroke-opacity",.6)
+    .selectAll("line").data(edges).join("line").attr("stroke-width",d=>w(d.npmi));
+  link.append("title").text(d=>`${d.source} – ${d.target}\nwspółwystąpień: ${d.count}\nNPMI ${d.npmi}, lift ${d.lift}\nconf ${d.source}→${d.target}: ${d.conf_ab}\nconf ${d.target}→${d.source}: ${d.conf_ba}`);
+  const node=svg.append("g").selectAll("g").data(nodes).join("g").style("cursor","pointer")
+    .on("click",(_,d)=>{sel=sel===d.id?null:d.id;hl()})
+    .call(d3.drag().on("start",(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y})
+      .on("drag",(e,d)=>{d.fx=e.x;d.fy=e.y}).on("end",(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=d.fy=null}));
+  node.append("circle").attr("r",d=>r(d.df)).attr("fill",css("--node"));
+  node.append("text").attr("dx",d=>r(d.df)+3).attr("dy",4).text(d=>d.id);
+  node.append("title").text(d=>`${d.id}: w ${d.df} dok.`);
+  sim=d3.forceSimulation(nodes).force("link",d3.forceLink(edges).id(d=>d.id).distance(d=>110-70*d.npmi))
+    .force("charge",d3.forceManyBody().strength(-120)).force("center",d3.forceCenter(W/2,H/2))
+    .force("collide",d3.forceCollide(d=>r(d.df)+4))
+    .on("tick",()=>{link.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+      node.attr("transform",d=>`translate(${d.x},${d.y})`)});
+  svg.call(d3.zoom().scaleExtent([.3,5]).on("zoom",e=>svg.selectAll("g").attr("transform",e.transform)));
+  svg.on("dblclick.zoom",null);
+  window.hl=()=>{const q=document.getElementById("q").value.trim().toLowerCase();const key=sel||q;
+    const nb=new Set();if(key)edges.forEach(e=>{if(e.source.id.includes(key)||e.target.id.includes(key)){nb.add(e.source.id);nb.add(e.target.id)}});
+    node.style("opacity",d=>!key||nb.has(d.id)?1:.12).select("circle").attr("fill",d=>key&&d.id.includes(key)?css("--hi"):css("--node"));
+    link.style("opacity",e=>!key||(nb.has(e.source.id)&&nb.has(e.target.id)&&(e.source.id.includes(key)||e.target.id.includes(key)))?1:.05)};
+  tb.html("<tr class=mut><th>para<th>n<th>npmi</tr>");
+  tb.selectAll("tr.r").data(edges.slice(0,40)).join("tr").attr("class","r")
+    .on("click",(_,d)=>{sel=d.source.id;hl()})
+    .html(d=>`<td>${d.source.id||d.source} – ${d.target.id||d.target}<td>${d.count}<td>${d.npmi}`);
+  hl();
+}
+document.getElementById("th").oninput=e=>{document.getElementById("thv").textContent=(+e.target.value).toFixed(2);draw()};
+document.getElementById("q").oninput=()=>{sel=null;hl()};
+draw();
+</script></body></html>
